@@ -1,0 +1,71 @@
+för meny 1 (1F1C)
+0f ff 
+00 = typ av meny (skulle kunna definera vad som visas)
+00 00 
+01 01 01 02 
+01 01 01 02 
+00 00 00 00 00 00 00 
+00 00 00 = rotary encoder left
+01 23 7c = rotary encoder right
+01 1f 3c = höger knapp/enter
+01 1e fc = vänster knapp/tillbaka
+
+meny 2 (237C)
+0f fb 
+00 = typ av meny
+00 00 
+01 02 02 02 (första bestämmer vad som visas på första raden, osv)
+01 02 02 02 
+00 00 00 00 00 00 00
+01 1f 1c = rotary encoder left
+01 25 9c = rotary encoder right
+01 23 9c = höger knapp/enter
+01 1e fc = vänster knapp/tillbaka
+
+
+root (1EFC)
+0f = access level
+ff = feature flags
+1a = typ av meny
+00 00 
+00 8d 00 00 
+00 8d 00 01 
+00 03 00 00 00 00 00
+00 00 00 = rotary encoder left
+00 00 00 = rotary encoder right
+01 1f 1c = höger knapp/enter
+01 1d fc = vänster knapp/tillbaka (denna går till "värme öka/minska" menyn)
+
+meny 4 (26fc)
+0e
+ff 
+00 
+00 00 
+01 04 04 02 
+01 04 04 02 
+00 00 00 00 00 00 00
+01 25 9c 
+01 28 7c 
+01 27 1c 
+01 1e fc
+
+meny 3 (259C)
+0f
+ff
+00
+00 00 
+01 03 03 02 
+01 03 03 02 
+00 00 00 00 00 00 00
+01 23 7c 
+01 26 fc 
+01 25 bc 
+01 1e fc 
+
+meny 5 (287C)
+0c ff 00 00 
+00 01 05 05 02 01 05 05 02 00 00 00 00 00 00 00
+01 26 fc 
+01 2c fc 
+01 28 9c 
+01 1e fc 

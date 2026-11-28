@@ -15,6 +15,7 @@ class MemoryView extends AppWindow {
         super({title, resizable:true});
         this.reader = reader;
         this.columns = columns;
+        this.startAddress = 0x0000;
         this.memorysize = memorysize;
         this.readusemap = readusemap;
         this.writeusemap = writeusemap;
@@ -22,15 +23,18 @@ class MemoryView extends AppWindow {
         this.consideredwriteCount = consideredwriteCount;
 
         const content = createNewElement("div", { className: "memory-view-content" });
-        this.search = createNewElement("input", { className: "memory-view-search", type: "text", placeholder: "Search adress..." });
+        this.search_el = createNewElement("input", { className: "memory-view-search", type: "text", placeholder: "Search adress..." });
+        this.startAddress_el = createNewElement("input", { className: "memory-view-start-address", type: "text", placeholder: "Start adress...", value: hex(this.startAddress,4,false) });
 
         this.list_el = createNewElement("div", { className: "memory-view-list" });
         const header = createNewElement("div", { className: "memory-view-header" });
-        header.appendChild(this.search);
+        header.append(this.search_el,this.startAddress_el);
         content.appendChild(header);
         content.appendChild(this.list_el);
-        this.search.oninput = () => this.#searchGotoAddress();
+        this.search_el.oninput = () => this.#searchGotoAddress();
         this.setBody(content);
+
+        setStyles(this.body_el, { width: '100%', height: '100%', display: 'flex', flexDirection: 'column', padding:'6px', boxSizing: 'border-box' });
 
         this.virtualScroller = new VirtualScroller({
             viewportEl: this.list_el,
@@ -45,6 +49,11 @@ class MemoryView extends AppWindow {
         });
         this.virtualScroller.setCount(memorysize/this.columns);
 
+        this.startAddress_el.onchange = () => {
+            this.startAddress = parseInt(this.startAddress_el.value, 16);
+            this.virtualScroller.setCount((memorysize-this.startAddress)/this.columns);
+        };
+
         window.app.simulator.guirenderevents.push(
             () => {
                 if (this.isOpen()) {
@@ -52,6 +61,8 @@ class MemoryView extends AppWindow {
                 }
             }
         );
+
+        
     }
 
     getStates() {
@@ -73,7 +84,7 @@ class MemoryView extends AppWindow {
     }
 
     #bindPoolRowData(item, rowIndex) {
-        let row_start_address = rowIndex*this.columns;
+        let row_start_address = rowIndex*this.columns+this.startAddress;
         item.address_el.textContent = hex(row_start_address,4);
         let data_in_hex = "";
         let data_in_ascii = "";

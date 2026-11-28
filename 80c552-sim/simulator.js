@@ -206,7 +206,7 @@ function render(stepMode = false) {
 
     renderKeyValueTable(pwr_output_signals_el, getPowerOutputSignals());
 
-    renderMemDumps();
+    //renderMemDumps();
     //render_LCD();
     //renderBus();
 

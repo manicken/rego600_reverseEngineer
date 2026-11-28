@@ -111,40 +111,78 @@ function install_uart(cpu, opts = {}) {
  *   anything the firmware configured)
  * @returns {{stop: () => Promise<void>}} call stop() to disconnect
  */
-function connectWebSerialUart(uart, port) {
-    const encoder = new TextEncoder() // unused, kept for symmetry - bytes go raw
+function connectWebSerialUart(uart, port, opts = {}) {
+    const onClose = opts.onClose || (() => {})
+    const onTraffic = opts.onTraffic || null // (dir: 'tx'|'rx', bytes: number[]) => void
     let stopped = false
+    let closeReported = false
     const writer = port.writable.getWriter()
+    const reader = port.readable.getReader()
 
-    const offTx = uart.onTx((byte) => {
+    // CPU -> serial port. TX bytes completes instantly in the sim, so a
+    // firmware burst arrives here as many synchronous calls; collect them
+    // and write once per JS task instead of one write() per byte.
+    let txPending = []
+    let txFlushQueued = false
+    const flushTx = () => {
+        txFlushQueued = false
+        if (stopped || txPending.length === 0) { txPending = []; return }
+        const chunk = txPending
+        txPending = []
+        if (onTraffic) onTraffic('tx', chunk)
+        writer.write(new Uint8Array(chunk)).catch((e) => finish(e))
+    }
+    const txCb = uart.onTx((byte) => {
         if (stopped) return
-        writer.write(new Uint8Array([byte])).catch(() => {})
+        txPending.push(byte & 0xFF)
+        if (!txFlushQueued) { txFlushQueued = true; queueMicrotask(flushTx) }
     })
 
+    // serial port -> CPU (queued in uart._rxQueue, delivered one byte at
+    // a time as the firmware consumes them)
     const readLoop = (async () => {
-        const reader = port.readable.getReader()
+        let error = null
         try {
             while (!stopped) {
                 const { value, done } = await reader.read()
                 if (done) break
-                if (value) for (const byte of value) uart.rx(byte)
+                if (value && value.length) {
+                    if (onTraffic) onTraffic('rx', Array.from(value))
+                    for (const byte of value) uart.rx(byte)
+                }
             }
         } catch (e) {
-            if (!stopped) throw e
-        } finally {
-            reader.releaseLock()
+            if (!stopped) error = e
         }
+        return error
     })()
 
+    function detachTx() {
+        const idx = uart._txListeners.indexOf(txCb)
+        if (idx >= 0) uart._txListeners.splice(idx, 1)
+    }
+
+    async function finish(error) {
+        if (closeReported) return
+        closeReported = true
+        stopped = true
+        detachTx()
+        try { await reader.cancel() } catch (e) { /* ignore */ }
+        await readLoop
+        try { reader.releaseLock() } catch (e) { /* ignore */ }
+        try { await writer.close() } catch (e) { /* ignore */ }
+        try { writer.releaseLock() } catch (e) { /* ignore */ }
+        try { await port.close() } catch (e) { /* ignore */ }
+        onClose(error || null)
+    }
+
+    // port vanished / read error -> tear down and report
+    readLoop.then((error) => { if (!stopped || error) finish(error) })
+
     return {
-        async stop() {
-            stopped = true
-            const idx = uart._txListeners.indexOf(offTx)
-            if (idx >= 0) uart._txListeners.splice(idx, 1)
-            try { writer.releaseLock() } catch (e) { /* ignore */ }
-            try { await port.close() } catch (e) { /* ignore */ }
-            await readLoop.catch(() => {})
-        },
+        port,
+        /** disconnect and close the port */
+        stop() { return finish(null) },
     }
 }
 

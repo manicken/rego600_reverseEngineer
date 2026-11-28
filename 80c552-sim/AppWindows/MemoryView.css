@@ -1,30 +1,38 @@
-.memory-view-header {
+.memory-view-content {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    height: 100%;
+    min-height: 0;
+    box-sizing: border-box;
+}
+
+.memory-view-header {
+    box-sizing: border-box;
+    
+    display: flex;
+    flex-direction: column;
 
     flex-shrink: 0;
 }
 
-
 .memory-view-search {
     box-sizing: border-box;
-    width: 95%;
-    padding: 7px 9px;
-    margin:6px;
+    
+    padding: 4px 4px;
+    margin:4px;
 
     font-family: inherit;
     font-size: 12px;
 }
 
-.memory-view-content {
-    display: flex;
-    flex-direction: column;
+.memory-view-start-address {
+    box-sizing: border-box;
+    
+    padding: 4px 4px;
+    margin:4px;
 
-    width: 100%;
-    height: 100%;
-
-    min-height: 0;
+    font-family: inherit;
+    font-size: 12px;
 }
 
 .memory-view-list {
@@ -33,6 +41,7 @@
     overflow-y: auto;
     background-color: rgb(27, 27, 27);
     border: 1px solid #888;
+    padding: 8px;
 }
 
 .memory-view-row {

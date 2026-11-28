@@ -1,0 +1,31 @@
+profiling of range 0x6A6A - 0x6A94 = 21 cycles => 23 uS start byte
+profiling of range 0x6A6A - 0x6A94 = 28 cycles => 30 uS cmd byte
+profiling of range 0x6A6A - 0x6A94 = 28 cycles => 30 uS payload byte
+profiling of range 0x6A6A - 0x6A94 = 28 cycles => 30 uS payload byte
+profiling of range 0x6A6A - 0x6A94 = 28 cycles => 30 uS payload byte
+profiling of range 0x6A6A - 0x6A94 = 28 cycles => 30 uS payload byte
+profiling of range 0x6A6A - 0x6A94 = 28 cycles => 30 uS payload byte
+profiling of range 0x6A6A - 0x6A94 = 28 cycles => 30 uS payload byte
+profiling of range 0x6A6A - 0x6A94 = 32 cycles => 35 uS checksum byte
+ total time spent in uart ISR: 268uS
+
+profiling of range 0x6A6A - 0x6B2B = 108 cycles => 117 uS
+profiling of range 0x6A6A - 0x6B2B = 106 cycles => 115 uS
+profiling of range 0x6A6A - 0x6B2B = 120 cycles => 130 uS
+profiling of range 0x6A6A - 0x6B2B = 120 cycles => 130 uS
+profiling of range 0x6A6A - 0x6B2B = 120 cycles => 130 uS
+profiling of range 0x6A6A - 0x6B2B = 120 cycles => 130 uS
+profiling of range 0x6A6A - 0x6B2B = 120 cycles => 130 uS
+profiling of range 0x6A6A - 0x6B2B = 122 cycles => 132 uS
+profiling of range 0x6A6A - 0x6B2B = 118 cycles => 128 uS
+ total time spent in uart isr: 1142uS 
+ 
+profiling of range 0x6A6A - 0x6A9A = 28 cycles => 30 uS
+profiling of range 0x6A6A - 0x6A9A = 24 cycles => 26 uS
+profiling of range 0x6A6A - 0x6A9A = 24 cycles => 26 uS
+profiling of range 0x6A6A - 0x6A9A = 24 cycles => 26 uS
+profiling of range 0x6A6A - 0x6A9A = 24 cycles => 26 uS
+profiling of range 0x6A6A - 0x6A9A = 24 cycles => 26 uS
+profiling of range 0x6A6A - 0x6A9A = 24 cycles => 26 uS
+profiling of range 0x6A6A - 0x6A9A = 24 cycles => 26 uS
+profiling of range 0x6A6A - 0x6A9A = 24 cycles => 26 uS

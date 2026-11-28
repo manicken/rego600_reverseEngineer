@@ -60,6 +60,8 @@ function init_service_interface_panel(container_id) {
     container.style.maxWidth = '260px';
     appendH2_from_data_title(container);
 
+    append_SPIF_webSerialBridge(container);
+
     for (let i=0;i<service_IF_predefined_buttons.length;i++) {
         let item = service_IF_predefined_buttons[i];
         if (item !== undefined) {
@@ -72,6 +74,101 @@ function init_service_interface_panel(container_id) {
     }
     append_SPIF_customSender(container, "A");
     //append_SPIF_customSender(container, "B");
+}
+
+// ------------------------------------------------------------
+// WebSerial bridge: simulated UART <-> a real (or virtual) COM port,
+// so an external client (e.g. dalhal) can talk to the simulated
+// REGO600 exactly as it would to the real service port.
+// ------------------------------------------------------------
+let service_IF_bridge = null;       // {stop(), port} while connected
+let service_IF_bridgeLog = false;
+
+function append_SPIF_webSerialBridge(container) {
+    const box = appendDiv(container, "spif-webserial");
+    box.style.border = "1px solid #888";
+    box.style.padding = "4px";
+    box.style.marginBottom = "6px";
+
+    const row = appendDiv(box, "row");
+    const baudSel = appendNewElement(row, "select", {title: "Baud rate of the COM port (the sim itself does not model UART timing)"});
+    for (const b of [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200]) {
+        const opt = appendNewElement(baudSel, "option", {value: String(b), textContent: String(b)});
+        if (b === 19200) opt.selected = true;
+    }
+    const btn = appendButton(row, "Connect using WebSerial");
+
+    const status = appendNewElement(box, "div", {textContent: "not connected", styles:{fontSize:"11px"}});
+    appendCheckBoxWithLabel(box, {label: "log traffic to console ", tooltip: "Log every chunk passing the bridge", state: false, style:{fontSize:"11px"}},
+        (checked) => { service_IF_bridgeLog = checked; });
+
+    if (!("serial" in navigator)) {
+        btn.disabled = true;
+        status.textContent = "WebSerial not available (use Chrome/Edge over http://localhost or https)";
+        return;
+    }
+
+    let rxCount = 0, txCount = 0;
+    const updateStatus = () => {
+        if (!service_IF_bridge) return;
+        const info = service_IF_bridge.port.getInfo ? service_IF_bridge.port.getInfo() : {};
+        const id = info.usbVendorId !== undefined
+            ? `USB ${hex(info.usbVendorId, 4)}:${hex(info.usbProductId, 4)}`
+            : "serial port";
+        status.textContent = `connected: ${id} @ ${baudSel.value} - MCU tx ${txCount} B / rx ${rxCount} B`;
+    };
+    let statusTimer = null;
+
+    const setConnectedUi = (connected) => {
+        btn.textContent = connected ? "Disconnect WebSerial" : "Connect using WebSerial";
+        baudSel.disabled = connected;
+        if (connected) {
+            statusTimer = setInterval(updateStatus, 250);
+        } else if (statusTimer) {
+            clearInterval(statusTimer);
+            statusTimer = null;
+        }
+    };
+
+    btn.onclick = async () => {
+        if (service_IF_bridge) {
+            btn.disabled = true;
+            await service_IF_bridge.stop();
+            btn.disabled = false;
+            return;
+        }
+        let port;
+        try {
+            port = await navigator.serial.requestPort();
+        } catch (e) {
+            return; // user cancelled the picker
+        }
+        try {
+            await port.open({baudRate: parseInt(baudSel.value), dataBits: 8, stopBits: 1, parity: "none", flowControl: "none"});
+        } catch (e) {
+            status.textContent = "open failed: " + e.message;
+            console.error("WebSerial open failed", e);
+            return;
+        }
+        rxCount = 0; txCount = 0;
+        service_IF_bridge = connectWebSerialUart(cpu.uart, port, {
+            onTraffic: (dir, bytes) => {
+                if (dir === 'tx') txCount += bytes.length; else rxCount += bytes.length;
+                if (service_IF_bridgeLog)
+                    console.log(`WebSerial ${dir === 'tx' ? 'MCU->port' : 'port->MCU'}: [${getBytesInAsciiHex(bytes, ', ')}]`);
+            },
+            onClose: (err) => {
+                service_IF_bridge = null;
+                setConnectedUi(false);
+                status.textContent = err ? ("disconnected (error: " + err.message + ")") : "not connected";
+                if (err) console.warn("WebSerial bridge closed with error", err);
+                else console.log("WebSerial bridge closed");
+            },
+        });
+        setConnectedUi(true);
+        updateStatus();
+        console.log("WebSerial bridge connected @ " + baudSel.value);
+    };
 }
 
 function append_SPIF_customSender(container, id) {
@@ -230,6 +327,9 @@ function service_port_request_any(cmd_el_id, param1_el_id, param2_el_id) {
 
 // on TX mean when the MCU sends data to the client
 function uart_on_tx_handler(byte, ninthBit) {
+  // while bridged, answers belong to the external client - don't run
+  // the local request/response decoder on them
+  if (service_IF_bridge) return;
   currentRxBuff[currentRxCount++] = byte;
   
   if (currentRxCount == expectedRxStruct.len) {
