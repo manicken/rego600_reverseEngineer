@@ -28,7 +28,7 @@ function append_i2c_bridge_ui(container) {
     };
 
     const transportSel = select(row("transport"), [
-        ["webserial", "WebSerial (Pico)"],
+        ["webserial", "WebSerial (Pico bridge / panel direct link)"],
         ["mock", "mock loopback"],
     ], "mock loopback: a pretend bridge driving the simulator's own local devices as 'the real bus' (use route 'all addresses')");
 
@@ -202,7 +202,15 @@ function append_i2c_bridge_ui(container) {
         setConnectedUi(true);
         status.textContent = "connected: " + peerText + " - waiting for HELLO...";
 
-        const hello = await bridge.hello();
+        // A board that resets when the port opens (Arduino Nano: DTR -> reset,
+        // e.g. the avr_front_panel direct link) is in its bootloader for a
+        // second or two - keep asking.
+        let hello = null;
+        for (let attempt = 1; attempt <= 5 && !bridge.closed; attempt++) {
+            hello = await bridge.hello();
+            if (hello.status === I2C_BRIDGE_STATUS.ACK) break;
+            status.textContent = `connected: ${peerText} - no HELLO answer yet (try ${attempt}/5)...`;
+        }
         if (bridge.closed) return;
         if (hello.status === I2C_BRIDGE_STATUS.ACK) {
             peerText += ` - "${hello.name}" proto v${hello.protoVersion}`;

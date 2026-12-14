@@ -17,12 +17,32 @@
 #include <avr/io.h>
 #include <avr/wdt.h>
 
+#include "bridge_link.h"
 #include "hal.h"
 #include "panel_io.h"
 #include "panel_proto.h"
+#include "slip.h"
 #include "text_display.h"
+#include "uart.h"
 
 void twi_slave_init(uint8_t address7);
+
+static slip_decoder_t link_slip;
+
+static void link_tx(const uint8_t *frame, size_t len) {
+    uint8_t enc[2 * 40 + 2];
+    if (len > 40) len = 40;
+    uart_write(enc, slip_encode(frame, len, enc));
+}
+
+/** direct link: feed received bytes into the bridge protocol */
+static void link_task(void) {
+    int16_t c;
+    /* a bounded number per pass, so drawing and buttons keep running */
+    for (uint8_t i = 0; i < 64 && (c = uart_getc()) >= 0; i++) {
+        if (slip_decoder_push(&link_slip, (uint8_t)c)) bridge_link_handle_frame(link_slip.buf, link_slip.len);
+    }
+}
 
 /* the watchdog stays on across a reset - switch it off as early as possible */
 void wdt_early_off(void) __attribute__((naked, used, section(".init3")));
@@ -37,14 +57,27 @@ int main(void) {
     panel_io_init();
     text_display_init();
 
+    const bool direct = hal_direct_link_selected();
+
     proto_put_string(0, 3, "REGO600 panel");
-    proto_put_string(2, 1, "waiting for I2C on");
-    proto_put_string(3, 6, "addr 0x08");
+    if (direct) {
+        proto_put_string(2, 2, "direct link mode");
+        proto_put_string(3, 1, "serial 115200 8N1");
+    } else {
+        proto_put_string(2, 1, "waiting for I2C on");
+        proto_put_string(3, 6, "addr 0x08");
+    }
 
     uint8_t leds = panel_io_leds(0);
     hal_leds_write(leds);
 
-    twi_slave_init(PANEL_I2C_ADDR);
+    if (direct) {
+        slip_decoder_reset(&link_slip);
+        bridge_link_init(link_tx);
+        uart_init(DIRECT_LINK_BAUD);
+    } else {
+        twi_slave_init(PANEL_I2C_ADDR);
+    }
     sei();
 
 #if USE_WATCHDOG
@@ -69,6 +102,7 @@ int main(void) {
             hal_leds_write(leds);
         }
 
+        if (direct) link_task();
         text_display_task();
     }
 }

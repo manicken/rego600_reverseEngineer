@@ -26,6 +26,7 @@
 #define LCD_CS2_BIT PB5
 #define BTN_OE_BIT PC0 /* active low */
 #define LED_LE_BIT PC1 /* active high */
+#define MODE_SW_BIT PC2 /* closed to GND = direct link */
 
 static volatile uint16_t ms_ticks;
 
@@ -95,6 +96,13 @@ void hal_init(void) {
     TCCR0B = _BV(CS01) | _BV(CS00);
     OCR0A = 249;
     TIMSK0 = _BV(OCIE0A);
+}
+
+bool hal_direct_link_selected(void) {
+    DDRC &= (uint8_t)~_BV(MODE_SW_BIT);
+    PORTC |= _BV(MODE_SW_BIT); /* pull-up */
+    _delay_us(50);             /* let the line settle */
+    return !(PINC & _BV(MODE_SW_BIT));
 }
 
 void hal_lcd_write(uint8_t chip, uint8_t di, uint8_t value) {

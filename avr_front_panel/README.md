@@ -1,8 +1,14 @@
 # avr_front_panel
 
-This is a home-made REGO600 front panel built around an ATmega328P, for
-example an Arduino Nano. It runs bare metal and is flashed through the
-normal bootloader.
+This is a home-made REGO600 front panel built around an ATmega328P: a
+lone ATmega328P-PU programmed over ISP (see below), or an Arduino Nano or
+Pro Mini (5 V / 16 MHz only) flashed through its bootloader. It runs
+bare metal.
+
+On a Pro Mini, the USB-serial adapter (e.g. FT232RL with VCCIO at 5 V)
+goes on the 6-pin FTDI header. Connect DTR straight to DTR: the 100 nF
+auto-reset capacitor is already on the board. The Nano pin numbers in
+the tables below are the same on the Pro Mini.
 
 The panel is an I2C slave at address `0x08` and speaks the same protocol
 as the original PIC panel:
@@ -26,6 +32,27 @@ local device". The simulated LCD and this panel then show the same
 screen. Because the panel runs at 5 V, it can also sit on the real REGO
 bus.
 
+### Direct link (no Pico, no I2C)
+
+Close the mode switch (A2 to GND) and reset the Nano. The panel then
+speaks the bridge protocol itself, over its own USB serial port at
+115200 8N1:
+
+```
+80c552-sim  --WebSerial-->  Nano USB serial  (this panel, TWI off)
+```
+
+In the simulator, connect the I2C bridge box with transport "WebSerial"
+to the Nano's port, the same way as to the Pico. Behind the link is a
+virtual bus with exactly one slave, the panel at 0x08; other addresses
+NACK. Every frame goes into the same protocol code that the TWI
+interrupt uses. This tests the protocol, display, buttons and LEDs
+before the Pico bridge and the ISO1640 are added.
+
+Both raw and buffered (`T`) mode work. Opening the port resets the Nano
+through DTR, so the simulator repeats HELLO until the bootloader has
+finished.
+
 ## Hardware
 
 The full pin map is in `src/config.h`.
@@ -40,7 +67,8 @@ The full pin map is in `src/config.h`.
 | BTN_OE | A0 | PC0 | button latch OE (active low), **10 k pull-up** |
 | LED_LE | A1 | PC1 | LED latch LE (active high), **10 k pull-down** |
 | SDA / SCL | A4 / A5 | PC4 / PC5 | I2C bus |
-| TX / RX | D0 / D1 | PD0 / PD1 | free: bootloader / serial |
+| TX / RX | D0 / D1 | PD0 / PD1 | bootloader, direct link |
+| MODE | A2 | PC2 | mode switch to GND = direct link (internal pull-up, read at power-up) |
 
 - **KS0108:** connect R/W to GND, which makes the display write only.
   The bus is then only ever driven by the MCU, plus the button latch
@@ -79,12 +107,89 @@ The full pin map is in `src/config.h`.
 - **I2C:** there are no pull-ups on the panel side. On the bench, use
   4.7 k to 5 V on ISO1640 side 2. The REGO board has its own.
 
+## Lone ATmega328P-PU (DIP-28)
+
+The firmware uses port names (PB0, PD4, ...), not Arduino pin numbers,
+so the same code runs on a lone chip.
+
+| DIP pin | Port | Use | DIP pin | Port | Use |
+|---|---|---|---|---|---|
+| 1 | RESET | 10 k to VCC, ISP | 15 | PB1 | DB1 |
+| 2 | PD0 | RXD (direct link) | 16 | PB2 | DB2 |
+| 3 | PD1 | TXD (direct link) | 17 | PB3 | DB3 / **ISP MOSI** |
+| 4 | PD2 | KS0108 D/I | 18 | PB4 | KS0108 CS1 / **ISP MISO** |
+| 5 | PD3 | KS0108 E (10 k pull-down) | 19 | PB5 | KS0108 CS2 / **ISP SCK** |
+| 6 | PD4 | DB4 | 20 | AVCC | **to VCC** (also powers port C!) |
+| 7 | VCC | 5 V, 100 nF | 21 | AREF | 100 nF to GND (or open) |
+| 8 | GND | | 22 | GND | |
+| 9 | XTAL1 | 16 MHz crystal, 22 pF to GND | 23 | PC0 | button latch OE (10 k pull-up) |
+| 10 | XTAL2 | 16 MHz crystal, 22 pF to GND | 24 | PC1 | LED latch LE (10 k pull-down) |
+| 11 | PD5 | DB5 | 25 | PC2 | mode switch to GND |
+| 12 | PD6 | DB6 | 26 | PC3 | spare |
+| 13 | PD7 | DB7 | 27 | PC4 | SDA |
+| 14 | PB0 | DB0 | 28 | PC5 | SCL |
+
+- **AVCC must be connected even without the ADC.** It supplies port C:
+  OE, LE, the mode switch and I2C.
+- **The ISP pins share the bus.** PB3/PB4/PB5 are also DB3, CS1 and CS2.
+  During ISP the chip is held in reset and all its pins float, so:
+  - The **10 k pull-up on the button latch's OE is required.** Without
+    it the latch can drive DB3 = MOSI against the programmer, and
+    programming fails.
+  - A 10 k pull-down on KS0108 E and on LED LE keeps the display and
+    the LEDs from picking up garbage. The display is re-initialised at
+    start anyway, so this is cosmetic.
+
+### Programming over ISP (env `bare_isp`, no bootloader)
+
+```sh
+pio run -e bare_isp -t fuses    # once per new chip
+pio run -e bare_isp -t upload
+```
+
+- **Fuses:** L=0xFF (crystal, no CKDIV8), H=0xD9 (no bootloader),
+  E=0xFD (BOD 2.7 V).
+- **New chips:** a chip straight from the distributor runs on the
+  internal RC at 1 MHz. The ISP clock must then be below ~250 kHz until
+  the fuses are written.
+- **Watchdog:** with no bootloader, it is always safe and enabled.
+- **PICkit 2** (`upload_protocol = pickit2`, normal PICkit 2 firmware).
+  This is the pin mapping of avrdude's pickit2 driver; check it against
+  the avrdude documentation before connecting:
+
+  | PICkit 2 pin | AVR |
+  |---|---|
+  | 1 (VPP/MCLR) | RESET (1) |
+  | 2 (VDD) | VCC |
+  | 3 (GND) | GND |
+  | 4 (PGD) | MISO (18) |
+  | 5 (PGC) | SCK (19) |
+  | 6 (AUX) | MOSI (17) |
+
+  Power the board from its own supply. The backlight and display draw
+  more current than a programmer should supply.
+- **Other programmers:** change `upload_protocol` to `usbasp`,
+  `avrispmkII`, or `stk500v1` (Arduino as ISP, with `upload_port`).
+
+The direct link then needs a 5 V USB-serial adapter (FTDI, CH340,
+CP2102):
+
+| Adapter | AVR |
+|---|---|
+| TX | RXD (pin 2) |
+| RX | TXD (pin 3) |
+| GND | GND |
+
+Without a bootloader, DTR is not needed. Opening the port then does not
+reset the chip, and HELLO is answered at once.
+
 ## Build and flash
 
 ```sh
 pio run                                  # both build without warnings
 pio run -e nano_optiboot -t upload       # newer Nano (Optiboot, 115200), watchdog on
 pio run -e nano_oldboot  -t upload       # older Nano (57600), watchdog off
+pio run -e promini_5v    -t upload       # Pro Mini 5 V/16 MHz + USB-serial adapter (57600), watchdog off
 ```
 
 The watchdog is only enabled with Optiboot. The old Nano bootloader gets
@@ -106,6 +211,7 @@ node tools/gen_font.js            # reads ../80c552-sim
 | `text_display.c` | draws changed cells, 1x2 scaled (`TEXT_DOUBLE_HEIGHT`); a charset switch redraws chars 1..8 |
 | `panel_io.c` | button scan (TP223, no debouncing), wheel auto-repeat, LED blinking |
 | `ks0108.c`, `hal_avr.c` | display and bus access |
+| `bridge_link.c`, `uart.c`, `slip.c` | direct link: bridge protocol v2 over serial, virtual bus with the panel at 0x08 |
 
 The I2C ISR only touches RAM. The data bus is used only by the main
 loop. A short tap between two reads from the master is still reported:
@@ -121,4 +227,7 @@ cd host_test
 gcc -std=c11 -Wall -I../src host_test.c ../src/panel_proto.c ../src/panel_io.c \
     ../src/text_display.c ../src/ks0108.c -o host_test && ./host_test
 # with -DTEXT_X0=1 it also tests a character split across the two KS0108 halves
+
+gcc -std=c11 -Wall -I../src link_test.c ../src/bridge_link.c ../src/slip.c \
+    ../src/panel_proto.c ../src/panel_io.c -o link_test && ./link_test
 ```

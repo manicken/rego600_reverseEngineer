@@ -2,6 +2,16 @@
  * ks0108.h - 128x64 graphic LCD made of two KS0108 halves, write only.
  * Memory: 8 pages of 8 pixel rows; a data byte is one column of 8 pixels
  * (bit 0 at the top); the column address auto-increments after a write.
+ * 
+ * solomon lm6321 pinout (20pin)
+ * 1 VSS, 2 VDD, 3 VO(contrast)
+ * 4 D/I(RS), 5 R/W, 6 E
+ * 7-14 DB0-DB7
+ * 15 CS1(left half), 16 CS2(right half)   theese two drives one of two ks0108 chips
+ * 17 RST
+ * 18 VEE/VOUT  negative voltage output (for contrast)
+ * 19 LED+ (A), 20 LED- (K)   backlight
+ * 
  */
 #pragma once
 

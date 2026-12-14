@@ -20,7 +20,10 @@
  *
  *   I2C slave               SDA PC4 (A4)   SCL PC5 (A5)
  *
- *   PD0/PD1 (D0/D1) stay free: serial / bootloader.
+ *   mode switch             PC2 (A2) internal pull-up, read at power-up:
+ *                           open = I2C slave (normal), closed to GND = direct link
+ *
+ *   PD0/PD1 (D0/D1): bootloader, and the direct link (serial over USB).
  */
 #pragma once
 
@@ -30,6 +33,12 @@
 
 /* ---- I2C ---- */
 #define PANEL_I2C_ADDR 0x08
+
+/* ---- direct link: the simulator talks the bridge protocol over the
+   serial port instead of I2C (see bridge_link.h) ---- */
+#ifndef DIRECT_LINK_BAUD
+#define DIRECT_LINK_BAUD 115200UL
+#endif
 
 /* ---- KS0108 ---- */
 /* Modules differ: CS active high or low, and sometimes the halves swapped. */

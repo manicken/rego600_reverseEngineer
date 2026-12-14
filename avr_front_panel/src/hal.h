@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 void hal_init(void);
@@ -16,6 +17,9 @@ uint8_t hal_buttons_read(void);
 
 /** load the LED latch */
 void hal_leds_write(uint8_t value);
+
+/** mode switch closed (direct link)? read it once at power-up */
+bool hal_direct_link_selected(void);
 
 /** milliseconds since start (wraps) */
 uint16_t hal_millis(void);
