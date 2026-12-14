@@ -3,6 +3,7 @@
 _51cpu.prototype.next = function (count = 1) {
     let cycles = 1
     for(let i = 0; i < count; ++i){
+        if (this.freezeReasons.size) return 0; // frozen: simulated time stands still
         cycles = this.execute_one();
         if(cycles == 0)
             return -1; // error
@@ -19,6 +20,18 @@ const CYCLES_PER_MS = 921.6;
 
 _51cpu.prototype.emulatorLoop = function () {
     if (this.running === false) {
+        return;
+    }
+
+    // ====================================================================
+    // FROZEN (e.g. waiting for an external I2C bridge): execute nothing and
+    // accumulate no cycle debt, so simulated time does not advance at all
+    // ====================================================================
+    if (this.freezeReasons.size) {
+        lastFrameTime = performance.now();
+        cycleDebt = 0;
+        if (this.gui_render_handler) this.gui_render_handler();
+        requestAnimationFrame(() => this.emulatorLoop());
         return;
     }
      
@@ -60,6 +73,13 @@ _51cpu.prototype.emulatorLoop = function () {
                 if (this.gui_render_handler) this.gui_render_handler();
                 return;
             }
+
+            // an instruction froze the CPU (e.g. I2C bridge waiting on USB):
+            // stop here and drop the remaining debt - frozen time is not owed
+            if (this.freezeReasons.size) {
+                cycleDebt = 0;
+                break;
+            }
         }
     } else {
         // ====================================================================
@@ -85,6 +105,8 @@ _51cpu.prototype.emulatorLoop = function () {
                 if (this.gui_render_handler) this.gui_render_handler();
                 return;
             }
+
+            if (this.freezeReasons.size) break; // see realtime branch
         }
     }
     //const t1 = performance.now();
@@ -107,6 +129,22 @@ _51cpu.prototype.emulatorLoop = function () {
     }
 }
 
+
+/**
+ * Freeze / unfreeze simulated time. Each caller uses its own reason key;
+ * the CPU runs again only when every reason has been released. A freeze
+ * requested from inside an instruction (e.g. a peripheral tick) takes
+ * effect right after that instruction.
+ */
+_51cpu.prototype.freeze = function (reason) {
+    this.freezeReasons.add(reason);
+}
+_51cpu.prototype.unfreeze = function (reason) {
+    this.freezeReasons.delete(reason);
+}
+_51cpu.prototype.isFrozen = function () {
+    return this.freezeReasons.size > 0;
+}
 
 _51cpu.prototype.start_emulator_loop = function() {
     this.running = true;

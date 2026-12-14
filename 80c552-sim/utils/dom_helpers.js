@@ -137,9 +137,11 @@ function appendCheckBoxWithLabel(container, options={label, tooltip, state, styl
     input_el.onchange = () => {
         onchange(input_el.checked);
     };
+	if (options.style) {
     for (const [name, value] of Object.entries(options.style)) {
         label_el.style[name] = value;
     }
+	}
     container.appendChild( label_el );
 }
 

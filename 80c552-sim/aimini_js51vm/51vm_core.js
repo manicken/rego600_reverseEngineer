@@ -189,6 +189,9 @@ function _51cpu(IRAMSize = 0x100, XRAMSize = 0x10000) {
     this.callStack = [];
     this.external_hw_ticks = [];
     this.instruction_ticks = [];
+    // while non-empty the emulator loop executes nothing (see freeze()):
+    // simulated time stands still, e.g. while waiting on an external I2C bridge
+    this.freezeReasons = new Set();
     this.isRealtime = new Setting('cpu.isRealtime', false);
     this.speed_multipler = new Setting('cpu.speed_multipler', 1.0);
 }

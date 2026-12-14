@@ -62,6 +62,51 @@ const I2C_BIT = { CR2: 0x80, ENS1: 0x40, STA: 0x20, STO: 0x10, SI: 0x08, AA: 0x0
 
 function I2CBus() {
     this.devices = new Map() // 7-bit address -> I2CDevice
+    // Optional bus-level external backend (e.g. the USB I2C bridge in
+    // i2c_bridge.js). See setExternal() for the interface.
+    this.external = null
+    this.externalOpts = { route: "all", mirrorLocal: false }
+}
+
+/**
+ * Route bus traffic to an external backend instead of (or in addition to)
+ * the virtual devices. Unlike an I2CDevice the backend sees the raw bus:
+ * START, address, every byte, STOP - and it may answer asynchronously.
+ *
+ * backend interface:
+ *   start(repeated)   (repeated) START on the external bus, no answer
+ *   address(slaByte)  -> op   SLA+R/W, op.ack once done
+ *   write(byte)       -> op   op.ack once done
+ *   read(aa)          -> op   op.byte once done; aa = ACK (true) or NACK after the byte
+ *   stop()            STOP, no answer
+ *   stall(op)         called each time the bus wants a result that isn't
+ *                     there yet (op.done === false): the backend decides
+ *                     whether simulated time keeps running (clock
+ *                     stretching) or the CPU is frozen until it arrives
+ *
+ * an op is any object with `done` that later becomes true, with `ack`
+ * (address/write) or `byte` (read) filled in.
+ *
+ * opts.route:       "all"       every address goes external, local devices are bypassed
+ *                   "unclaimed" only addresses without a local device go external
+ * opts.mirrorLocal: with route "all", WRITE transactions are also fed to the
+ *                   local device on the same address (e.g. the simulated
+ *                   LCD shows what is sent to the real display); its ACKs
+ *                   are ignored and it is never read from
+ */
+I2CBus.prototype.setExternal = function (backend, opts = {}) {
+    this.external = backend
+    this.externalOpts = Object.assign({ route: "all", mirrorLocal: false }, opts)
+}
+
+I2CBus.prototype.clearExternal = function () {
+    this.external = null
+}
+
+I2CBus.prototype.isExternalAddress = function (address7) {
+    if (!this.external) return false
+    if (this.externalOpts.route === "unclaimed") return !this.devices.has(address7)
+    return true
 }
 
 I2CBus.prototype.attach = function (address7, device) {
@@ -94,6 +139,21 @@ function install_i2c_master(cpu, bus) {
     let fsm = "idle"        // idle | addr-pending | tx | rx
     let activeAddr = -1
     let activeDevice = null
+
+    // external bus (bus.external) state
+    let extOpen = false        // a START has gone out externally without a STOP yet
+    let activeExternal = false // the current addressed slave is on the external bus
+    let mirrorDevice = null    // local device shadowing an external write (mirrorLocal)
+
+    function closeExternal() {
+        if (extOpen && bus.external) bus.external.stop()
+        extOpen = false
+        activeExternal = false
+        if (mirrorDevice) {
+            if (mirrorDevice.stop) mirrorDevice.stop()
+            mirrorDevice = null
+        }
+    }
 
     function setStatus(code) { S1STA._value = code & 0xFF }
     function setSI() { S1CON._value = S1CON._value | I2C_BIT.SI;  /*_cpu.interruptPending.i2c = true;*/ }
@@ -218,6 +278,34 @@ function completeI2CTransfer() {
         return;
 
     // -------------------------------------------------------------------------
+    // External bus: the answer comes back asynchronously (USB round trip).
+    // Until it is there the byte is not finished - like clock stretching.
+    // The backend's stall() decides if simulated time runs on meanwhile
+    // (stretch) or the CPU is frozen (freeze).
+    // -------------------------------------------------------------------------
+    if (transfer.op) {
+        if (!transfer.op.done) {
+            i2cTransferPending = transfer;
+            i2cTransferCycles = 1;
+            if (bus.external) bus.external.stall(transfer.op);
+            return;
+        }
+        completeExternalTransfer(transfer);
+        return;
+    }
+
+    // -------------------------------------------------------------------------
+    // Clock stretching: the active slave holds SCL low, the byte is not
+    // finished and SI is not set until holdSCL() returns false again
+    // (a slave that never lets go hangs the transfer, as on a real bus)
+    // -------------------------------------------------------------------------
+    if (activeDevice && activeDevice.holdSCL && activeDevice.holdSCL(transfer.type)) {
+        i2cTransferPending = transfer;
+        i2cTransferCycles = 1;
+        return;
+    }
+
+    // -------------------------------------------------------------------------
     // Address transfer
     // -------------------------------------------------------------------------
 
@@ -274,6 +362,52 @@ function completeI2CTransfer() {
 }
 
 // -----------------------------------------------------------------------------
+// Finish an external transfer whose answer has arrived
+// -----------------------------------------------------------------------------
+
+function completeExternalTransfer(transfer) {
+    const op = transfer.op;
+
+    if (transfer.type === "address") {
+        const isRead = (transfer.byte & 0x01) === 1;
+        if (op.ack) {
+            activeExternal = true;
+            activeAddr = (transfer.byte >> 1) & 0x7F;
+            fsm = isRead ? "rx" : "tx";
+            setStatus(isRead ? 0x40 : 0x18);
+
+            // shadow a write into the local device (e.g. the simulated LCD)
+            if (!isRead && bus.externalOpts.mirrorLocal) {
+                const local = bus.devices.get(activeAddr);
+                if (local && local.start(false)) mirrorDevice = local;
+            }
+        } else {
+            // the external START stays open - firmware will send STOP
+            fsm = "idle";
+            activeExternal = false;
+            activeAddr = -1;
+            setStatus(isRead ? 0x48 : 0x20);
+        }
+        setSI();
+        return;
+    }
+
+    if (transfer.type === "tx") {
+        if (mirrorDevice) mirrorDevice.write(transfer.byte);
+        setStatus(op.ack ? 0x28 : 0x30);
+        setSI();
+        return;
+    }
+
+    if (transfer.type === "rx") {
+        S1DAT._value = op.byte & 0xFF;
+        setStatus(transfer.aa ? 0x50 : 0x58);
+        setSI();
+        return;
+    }
+}
+
+// -----------------------------------------------------------------------------
 // Peripheral timing
 // -----------------------------------------------------------------------------
 
@@ -315,6 +449,7 @@ S1CON.setlistener.push((oldval, newval) => {
         // The actual bus timing can be added later if desired.
         if (activeDevice && activeDevice.stop)
             activeDevice.stop();
+        closeExternal();
 
         fsm = "idle";
         activeDevice = null;
@@ -343,6 +478,14 @@ S1CON.setlistener.push((oldval, newval) => {
 
         activeDevice = null;
         activeAddr = -1;
+
+        // The external START is sent lazily, together with the address,
+        // once we know the address is routed external (see below).
+        activeExternal = false;
+        if (mirrorDevice) {
+            if (mirrorDevice.stop) mirrorDevice.stop();
+            mirrorDevice = null;
+        }
 
         setStatus(repeated ? 0x10 : 0x08);
 
@@ -373,7 +516,19 @@ S1CON.setlistener.push((oldval, newval) => {
             // Capture S1DAT now. The CPU may continue executing while the
             // actual I2C transfer takes place.
             const slaByte = S1DAT.get();
-            i2cTransferPending = { type: "address", byte: slaByte };
+            const addr7 = (slaByte >> 1) & 0x7F;
+            if (bus.isExternalAddress(addr7)) {
+                // (repeated) START + SLA go out now; the round trip overlaps
+                // the simulated byte time
+                bus.external.start(extOpen);
+                extOpen = true;
+                const op = bus.external.address(slaByte);
+                i2cTransferPending = { type: "address", byte: slaByte, op: op };
+            } else {
+                // repeated START moved from an external slave to a local one
+                if (extOpen) closeExternal();
+                i2cTransferPending = { type: "address", byte: slaByte };
+            }
             i2cTransferCycles = i2cCyclesPerByte;
             return;
         }
@@ -383,7 +538,8 @@ S1CON.setlistener.push((oldval, newval) => {
         if (fsm === "tx") {
             // Capture the byte when the transfer starts.
             const byte = S1DAT.get();
-            i2cTransferPending = { type: "tx", byte: byte };
+            const op = (activeExternal && bus.external) ? bus.external.write(byte) : undefined;
+            i2cTransferPending = { type: "tx", byte: byte, op: op };
             i2cTransferCycles = i2cCyclesPerByte;
             return;
         }
@@ -396,7 +552,8 @@ S1CON.setlistener.push((oldval, newval) => {
             //
             // The slave's read() is deliberately NOT called yet.
             // It happens only when the 9 I2C clocks have elapsed.
-            i2cTransferPending = { type: "rx", aa: aa };
+            const op = (activeExternal && bus.external) ? bus.external.read(aa) : undefined;
+            i2cTransferPending = { type: "rx", aa: aa, op: op };
             i2cTransferCycles = i2cCyclesPerByte;
             return;
         }

@@ -4,6 +4,8 @@ window.app.sim = window.app.sim?window.app.sim:{};
 window.app.sim.frontPanel = { };
 // note this is not a persistent setting as it's only used temporarily 
 window.app.sim.frontPanel.debugPrintI2C_write = false;
+window.app.sim.frontPanel.displayActive = true;
+window.app.sim.frontPanel.holdSCL = false;
 
 function init_front_panel(container_id) {
     let container = document.getElementById(container_id);
@@ -33,14 +35,23 @@ function init_front_panel(container_id) {
     appendBr(container);
     appendButton(container, "Rotate Left").onclick = front_panel_wheel_left;
     appendButton(container, "Rotate Right").onclick = front_panel_wheel_right;
+	appendCheckBoxWithLabel(container, {label:"active", state:true}, (val) => {
+		window.app.sim.frontPanel.displayActive = val;
+	});
+	appendCheckBoxWithLabel(container, {label:"hold SCL on read", tooltip:"the panel ACKs a read, then holds SCL low (clock stretching) until unchecked", state:false}, (val) => {
+		window.app.sim.frontPanel.holdSCL = val;
+	});
     
     init_and_attach_front_panel_to_i2c_bus();
+
+    append_i2c_bridge_ui(container);
 
 }
 
 function init_and_attach_front_panel_to_i2c_bus() {
     i2cBus.attach(0x08, {
 	  start(isRead) { 
+		if (window.app.sim.frontPanel.displayActive == false) return;
 	    if (isRead) {
 		    /*console.log("i2c start read");*/
 			currentReadIndex=0;
@@ -52,7 +63,11 @@ function init_and_attach_front_panel_to_i2c_bus() {
 		}
 		return true;
 	  },      // ACK/NACK
+	  holdSCL(type) { // clock stretching: true = the byte is not finished yet (only on reads, like the real PIC)
+		return type === "rx" && window.app.sim.frontPanel.holdSCL === true;
+	  },
 	  write(databyte)   { // master -> slave
+	  if (window.app.sim.frontPanel.displayActive == false) return;
       //
 	    if (currentWriteIndex == 0) { lcd_row = databyte; }
 		  else if (currentWriteIndex == 1) { lcd_col = databyte; }
@@ -75,6 +90,7 @@ function init_and_attach_front_panel_to_i2c_bus() {
       return true;
 	  }, 
 	  read() { // master reads slave 
+	  if (window.app.sim.frontPanel.displayActive == false) return;
       let retVal = 0x00;
       if (currentReadIndex==0) {
         currentReadIndex = 1;
@@ -97,6 +113,7 @@ function init_and_attach_front_panel_to_i2c_bus() {
 
     },
 	  stop()        { 
+	  if (window.app.sim.frontPanel.displayActive == false) return;
       logI2C_write();
       return true;
 	  }
