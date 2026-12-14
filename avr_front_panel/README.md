@@ -55,7 +55,9 @@ finished.
 
 ## Hardware
 
-The full pin map is in `src/config.h`.
+Every used pin, part by part (MCU, KS0108, both latches, TP223,
+backlight, serial, ISP, I2C), is in [PINOUT.md](PINOUT.md). The
+firmware's pin definitions are in `src/config.h`.
 
 | Signal | Nano | Port | Connects to |
 |---|---|---|---|
