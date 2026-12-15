@@ -65,7 +65,7 @@ function I2CBus() {
     // Optional bus-level external backend (e.g. the USB I2C bridge in
     // i2c_bridge.js). See setExternal() for the interface.
     this.external = null
-    this.externalOpts = { route: "all", mirrorLocal: false }
+    this.externalOpts = { route: "all", mirrorLocal: true }
 }
 
 /**
@@ -89,14 +89,22 @@ function I2CBus() {
  *
  * opts.route:       "all"       every address goes external, local devices are bypassed
  *                   "unclaimed" only addresses without a local device go external
- * opts.mirrorLocal: with route "all", WRITE transactions are also fed to the
- *                   local device on the same address (e.g. the simulated
- *                   LCD shows what is sent to the real display); its ACKs
- *                   are ignored and it is never read from
+ * opts.mirrorLocal: (default true) with route "all", the local device on the
+ *                   same address stays on the bus next to the external one,
+ *                   as if both were wired to the same lines:
+ *                   - the address is ACKed if either side ACKs; when only
+ *                     the local device does, the transaction is local
+ *                   - writes go to both (only the external ACK counts)
+ *                   - reads go to both; the byte returned is
+ *                     local.mergeExternalRead(extByte, localByte) if the
+ *                     device has it (the front panel ORs its button bits),
+ *                     otherwise the external byte
+ *                   Turn it off only when the external side IS the local
+ *                   device (the mock loopback), or it gets every byte twice.
  */
 I2CBus.prototype.setExternal = function (backend, opts = {}) {
     this.external = backend
-    this.externalOpts = Object.assign({ route: "all", mirrorLocal: false }, opts)
+    this.externalOpts = Object.assign({ route: "all", mirrorLocal: true }, opts)
 }
 
 I2CBus.prototype.clearExternal = function () {
@@ -143,7 +151,7 @@ function install_i2c_master(cpu, bus) {
     // external bus (bus.external) state
     let extOpen = false        // a START has gone out externally without a STOP yet
     let activeExternal = false // the current addressed slave is on the external bus
-    let mirrorDevice = null    // local device shadowing an external write (mirrorLocal)
+    let mirrorDevice = null    // local device next to the external one (mirrorLocal)
 
     function closeExternal() {
         if (extOpen && bus.external) bus.external.stop()
@@ -370,17 +378,29 @@ function completeExternalTransfer(transfer) {
 
     if (transfer.type === "address") {
         const isRead = (transfer.byte & 0x01) === 1;
+        const addr7 = (transfer.byte >> 1) & 0x7F;
+
+        // the local device on the same address takes part too (mirrorLocal)
+        let local = null;
+        if (bus.externalOpts.mirrorLocal) {
+            const dev = bus.devices.get(addr7);
+            if (dev && dev.start(isRead)) local = dev;
+        }
+
         if (op.ack) {
             activeExternal = true;
-            activeAddr = (transfer.byte >> 1) & 0x7F;
+            mirrorDevice = local;
+            activeAddr = addr7;
             fsm = isRead ? "rx" : "tx";
             setStatus(isRead ? 0x40 : 0x18);
-
-            // shadow a write into the local device (e.g. the simulated LCD)
-            if (!isRead && bus.externalOpts.mirrorLocal) {
-                const local = bus.devices.get(activeAddr);
-                if (local && local.start(false)) mirrorDevice = local;
-            }
+        } else if (local) {
+            // only the local device answered: a plain local transaction
+            // (the external START stays open until the STOP)
+            activeExternal = false;
+            activeDevice = local;
+            activeAddr = addr7;
+            fsm = isRead ? "rx" : "tx";
+            setStatus(isRead ? 0x40 : 0x18);
         } else {
             // the external START stays open - firmware will send STOP
             fsm = "idle";
@@ -400,7 +420,13 @@ function completeExternalTransfer(transfer) {
     }
 
     if (transfer.type === "rx") {
-        S1DAT._value = op.byte & 0xFF;
+        let byte = op.byte & 0xFF;
+        if (mirrorDevice) {
+            const localByte = mirrorDevice.read();
+            if (mirrorDevice.mergeExternalRead)
+                byte = mirrorDevice.mergeExternalRead(byte, localByte) & 0xFF;
+        }
+        S1DAT._value = byte;
         setStatus(transfer.aa ? 0x50 : 0x58);
         setSI();
         return;

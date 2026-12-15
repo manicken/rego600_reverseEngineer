@@ -12,21 +12,21 @@
             "type": "platformio-debug",
             "request": "launch",
             "name": "PIO Debug",
-            "executable": "G:/_git/rego600_reverseEngineer/avr_front_panel/.pio/build/promini_5v/firmware.elf",
-            "projectEnvName": "promini_5v",
+            "executable": "G:/_git/rego600_reverseEngineer/avr_front_panel/.pio/build/nano_optiboot/firmware.elf",
+            "projectEnvName": "nano_optiboot",
             "toolchainBinDir": "C:/Users/tde04/.platformio/packages/toolchain-atmelavr/bin",
             "internalConsoleOptions": "openOnSessionStart",
             "preLaunchTask": {
                 "type": "PlatformIO",
-                "task": "Pre-Debug (promini_5v)"
+                "task": "Pre-Debug (nano_optiboot)"
             }
         },
         {
             "type": "platformio-debug",
             "request": "launch",
             "name": "PIO Debug (skip Pre-Debug)",
-            "executable": "G:/_git/rego600_reverseEngineer/avr_front_panel/.pio/build/promini_5v/firmware.elf",
-            "projectEnvName": "promini_5v",
+            "executable": "G:/_git/rego600_reverseEngineer/avr_front_panel/.pio/build/nano_optiboot/firmware.elf",
+            "projectEnvName": "nano_optiboot",
             "toolchainBinDir": "C:/Users/tde04/.platformio/packages/toolchain-atmelavr/bin",
             "internalConsoleOptions": "openOnSessionStart"
         },
@@ -34,8 +34,8 @@
             "type": "platformio-debug",
             "request": "launch",
             "name": "PIO Debug (without uploading)",
-            "executable": "G:/_git/rego600_reverseEngineer/avr_front_panel/.pio/build/promini_5v/firmware.elf",
-            "projectEnvName": "promini_5v",
+            "executable": "G:/_git/rego600_reverseEngineer/avr_front_panel/.pio/build/nano_optiboot/firmware.elf",
+            "projectEnvName": "nano_optiboot",
             "toolchainBinDir": "C:/Users/tde04/.platformio/packages/toolchain-atmelavr/bin",
             "internalConsoleOptions": "openOnSessionStart",
             "loadMode": "manual"

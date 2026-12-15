@@ -28,11 +28,36 @@
 void twi_slave_init(uint8_t address7);
 
 static slip_decoder_t link_slip;
+static uint16_t link_frames_rx, link_frames_tx;
 
 static void link_tx(const uint8_t *frame, size_t len) {
     uint8_t enc[2 * 40 + 2];
     if (len > 40) len = 40;
     uart_write(enc, slip_encode(frame, len, enc));
+    link_frames_tx++;
+}
+
+/* writes v right-aligned in w digits */
+static void put_u16(char *p, uint8_t w, uint16_t v) {
+    while (w--) {
+        p[w] = (char)('0' + v % 10);
+        v /= 10;
+        if (!v) break;
+    }
+}
+
+/** direct link diagnostics on row 1 while the splash is shown:
+    rx = bytes received, e = bytes with framing errors (baud/clock wrong),
+    f = SLIP frames received, t = frames sent back */
+static void link_diag(void) {
+    uint16_t bytes, errors;
+    uart_stats(&bytes, &errors);
+    char s[] = "r   0 e  0 f  0 t  0"; /* 20 chars; counters only grow */
+    put_u16(&s[1], 4, bytes);
+    put_u16(&s[7], 3, errors);
+    put_u16(&s[12], 3, link_frames_rx);
+    put_u16(&s[17], 3, link_frames_tx);
+    proto_put_string(1, 0, s);
 }
 
 /** direct link: feed received bytes into the bridge protocol */
@@ -40,7 +65,10 @@ static void link_task(void) {
     int16_t c;
     /* a bounded number per pass, so drawing and buttons keep running */
     for (uint8_t i = 0; i < 64 && (c = uart_getc()) >= 0; i++) {
-        if (slip_decoder_push(&link_slip, (uint8_t)c)) bridge_link_handle_frame(link_slip.buf, link_slip.len);
+        if (slip_decoder_push(&link_slip, (uint8_t)c)) {
+            link_frames_rx++;
+            bridge_link_handle_frame(link_slip.buf, link_slip.len);
+        }
     }
 }
 
@@ -85,6 +113,7 @@ int main(void) {
 #endif
 
     uint16_t last_scan = hal_millis();
+    uint16_t last_diag = last_scan;
     for (;;) {
 #if USE_WATCHDOG
         wdt_reset();
@@ -102,7 +131,14 @@ int main(void) {
             hal_leds_write(leds);
         }
 
-        if (direct) link_task();
+        if (direct) {
+            link_task();
+            /* until the first panel write replaces the splash */
+            if (!proto_got_data && (uint16_t)(now - last_diag) >= 200) {
+                last_diag = now;
+                link_diag();
+            }
+        }
         text_display_task();
     }
 }

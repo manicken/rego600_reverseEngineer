@@ -27,9 +27,10 @@ You can test it against the simulator:
 80c552-sim  --WebSerial-->  pico_i2c_bridge  --ISO1640 (side 2 at 5 V)-->  this panel
 ```
 
-In the I2C bridge box, use route "all addresses" and "mirror writes to
-local device". The simulated LCD and this panel then show the same
-screen. Because the panel runs at 5 V, it can also sit on the real REGO
+In the I2C bridge box, use route "all addresses". The simulator's own
+front panel stays on the bus next to this one: both show the same
+screen, and the buttons of both work (their bits are ORed). If this
+panel does not answer, the simulated one carries on alone. Because the panel runs at 5 V, it can also sit on the real REGO
 bus.
 
 ### Direct link (no Pico, no I2C)

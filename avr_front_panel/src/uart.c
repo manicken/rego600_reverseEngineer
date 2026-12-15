@@ -12,9 +12,13 @@
 static volatile uint8_t rx_buf[RX_RING];
 static volatile uint8_t rx_head, rx_tail;
 static volatile uint16_t overruns;
+static volatile uint16_t rx_bytes, rx_errors;
 
 ISR(USART_RX_vect) {
+    /* the error flags belong to the byte in UDR0: read them first */
+    if (UCSR0A & (_BV(FE0) | _BV(DOR0))) rx_errors++;
     const uint8_t b = UDR0;
+    rx_bytes++;
     const uint8_t next = (uint8_t)((rx_head + 1) & (RX_RING - 1));
     if (next == rx_tail) {
         overruns++;
@@ -47,6 +51,14 @@ void uart_write(const uint8_t *data, size_t len) {
         }
         UDR0 = *data++;
     }
+}
+
+void uart_stats(uint16_t *bytes, uint16_t *errors) {
+    const uint8_t sreg = SREG;
+    cli();
+    *bytes = rx_bytes;
+    *errors = rx_errors;
+    SREG = sreg;
 }
 
 uint16_t uart_overruns(void) {

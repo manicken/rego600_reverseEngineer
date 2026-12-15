@@ -93,7 +93,9 @@
 #define LED_ADDHEAT 0x20
 #define LED_BACKLIGHT 0x40 /* drive the backlight through a MOSFET/transistor! */
 #define LED_OUTPUT_MASK 0x7E
-#define BLINK_HALF_PERIOD_MS 500
+/* original PIC panel (v0.50, 4 MHz): TMR0 1:256, reload 0x3D -> 195 counts,
+   x2 x10 -> phase toggles every 998400 us: 1 s on, 1 s off */
+#define BLINK_HALF_PERIOD_MS 1000
 
 /* ---- watchdog: only with Optiboot (the old Nano bootloader loops on WDT resets) ---- */
 #ifndef USE_WATCHDOG

@@ -40,8 +40,22 @@ function append_i2c_bridge_ui(container) {
         ["raw", "raw (byte by byte)"],
     ], "buffered: a write is collected START..STOP and sent as one frame; the firmware gets ACK at once, the real result is checked afterwards (deferred NACKs are logged). Reads use the prefetch lengths below, other addresses go raw.\nraw: every byte is a round trip, the firmware sees the real ACK/NACK of each byte.");
 
-    const prefetchRow = row("prefetch", "buffered mode: addresses always read with a fixed length (hex addr:count), read in ONE round trip. The front panel reads 2 bytes from 0x08.");
-    const prefetchInput = appendNewElement(prefetchRow, "input", {type: "text", value: "08:2", styles: {width: "90px"}});
+    const prefetchTip =
+        "Prefetch (buffered mode only): read these addresses in ONE round trip.\n" +
+        "\n" +
+        "Format: hex address:byte count, comma separated, e.g. 08:2, 50:16\n" +
+        "\n" +
+        "Reads can't be collected like writes - the firmware decides byte by byte whether it wants another one. " +
+        "Without prefetch every read byte is its own USB round trip. " +
+        "With 08:2, addressing 0x08 for reading makes the bridge read 2 bytes + STOP at once; " +
+        "the firmware's reads are then served from that answer.\n" +
+        "\n" +
+        "Only for devices that are ALWAYS read with that length (the front panel: 2 bytes). " +
+        "If the firmware reads more, it gets 0xFF; if it reads fewer, the real device has still been read in full " +
+        "(e.g. the panel's button latch cleared). Both are logged and counted as 'prefetch mismatch'.\n" +
+        "Addresses not listed are read byte by byte (raw).";
+    const prefetchRow = row("prefetch", prefetchTip);
+    const prefetchInput = appendNewElement(prefetchRow, "input", {type: "text", value: "08:2", title: prefetchTip, styles: {width: "90px"}});
 
     const waitSel = select(row("wait", "what the simulated firmware sees while a byte waits for the bridge"), [
         ["freeze", "freeze (sim time stops)"],
@@ -51,15 +65,11 @@ function append_i2c_bridge_ui(container) {
     const routeSel = select(row("route"), [
         ["all", "all addresses"],
         ["unclaimed", "only without local device"],
-    ], "all: every address goes to the bridge, the local virtual devices are bypassed.\nonly without local device: local devices (e.g. the front panel on 0x08) keep answering locally.");
+    ], "all: every address goes to the bridge; a local device on the same address (the simulated front panel) stays on the bus too: it sees every write and read, its button bits are ORed into what the firmware reads, and it answers alone if the real side NACKs.\nonly without local device: local devices (e.g. the front panel on 0x08) answer only locally.");
 
     const timeoutRow = row("timeout ms", "no answer within this time -> the byte is treated as NACK / 0xFF, so the simulated bus never hangs");
     const timeoutInput = appendNewElement(timeoutRow, "input", {type: "number", value: "1000", min: "10", step: "10", styles: {width: "60px"}});
 
-    let mirrorLocal = false;
-    appendCheckBoxWithLabel(box, {label: "mirror writes to local device ", tooltip: "with route 'all': write transactions are also fed to the local device on the same address, e.g. the simulated LCD shows what goes to the real display (don't combine with mock loopback - it would write the panel twice)", state: false},
-        (checked) => { mirrorLocal = checked; applyBusOptions(); });
-    appendBr(box);
     let logTraffic = false;
     appendCheckBoxWithLabel(box, {label: "log traffic to console ", tooltip: "log every frame (slows things down)", state: false},
         (checked) => { logTraffic = checked; if (window.app.sim.i2cBridge) window.app.sim.i2cBridge.log = checked; });
@@ -77,10 +87,11 @@ function append_i2c_bridge_ui(container) {
         try {
             const map = i2cBridgeParsePrefetch(prefetchInput.value);
             prefetchInput.style.outline = "";
+            prefetchInput.title = prefetchTip;
             return map;
         } catch (e) {
             prefetchInput.style.outline = "1px solid red";
-            prefetchInput.title = e.message;
+            prefetchInput.title = e.message + "\n\n" + prefetchTip;
             return null;
         }
     };
@@ -97,7 +108,13 @@ function append_i2c_bridge_ui(container) {
     transportSel.onchange = updateTransportUi;
     updateTransportUi();
 
-    const busOptions = () => ({route: routeSel.value, mirrorLocal});
+    // the local devices always stay on the bus next to the external ones -
+    // except with the mock loopback, whose "real bus" IS the local devices
+    const busOptions = () => {
+        const bridge = window.app.sim.i2cBridge;
+        const mock = bridge && bridge.transport instanceof MockI2CBridgeTransport;
+        return {route: routeSel.value, mirrorLocal: !mock};
+    };
     function applyBusOptions() {
         if (window.app.sim.i2cBridge) i2cBus.setExternal(window.app.sim.i2cBridge, busOptions());
     }

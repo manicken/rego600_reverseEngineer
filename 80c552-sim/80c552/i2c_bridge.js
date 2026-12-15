@@ -273,7 +273,10 @@ I2CBridge.prototype.stop = function () {
     if (this._wbuf) {
         this._flushWrite(true)
     } else if (this._xfer && this._xfer.type === "prefetch") {
-        if (this._xfer.idx < this._xfer.n) this._prefetchMismatch(this._xfer, "fewer")
+        // (not when the slave NACKed: then the firmware got nothing to read,
+        // or a local device on the same address answered instead)
+        const x = this._xfer
+        if (x.idx < x.n && x.op.ack) this._prefetchMismatch(x, "fewer")
         // the bridge sent STOP already
     } else if (this._bridgeBusOpen) {
         this._send(I2C_BRIDGE_CMD.STOP, [], false)

@@ -55,7 +55,7 @@
 }
 
 .rego-led.blink .led {
-    animation: rego-led-blink 1500ms steps(1, end) infinite;
+    animation: rego-led-blink 2000ms steps(1, end) infinite; /* original panel PIC: 1 s on, 1 s off */
 }
 
 @keyframes rego-led-blink {

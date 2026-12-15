@@ -16,5 +16,9 @@ int16_t uart_getc(void);
 /** blocking write */
 void uart_write(const uint8_t *data, size_t len);
 
+/** bytes received, and bytes with a framing error (wrong baud rate) or
+    a hardware overrun */
+void uart_stats(uint16_t *bytes, uint16_t *errors);
+
 /** bytes lost because the receive ring was full */
 uint16_t uart_overruns(void);

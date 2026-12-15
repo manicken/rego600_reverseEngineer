@@ -1,0 +1,2 @@
+# disassembly of the original firmware: generate it locally, do not commit it
+*.asm

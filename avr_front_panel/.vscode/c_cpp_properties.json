@@ -21,8 +21,8 @@
             "defines": [
                 "F_CPU=16000000L",
                 "PLATFORMIO=60200",
-                "ARDUINO_AVR_PRO",
-                "USE_WATCHDOG=0",
+                "ARDUINO_AVR_NANO",
+                "USE_WATCHDOG=1",
                 "__AVR_ATmega328P__",
                 ""
             ],

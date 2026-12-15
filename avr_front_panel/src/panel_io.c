@@ -17,8 +17,15 @@ static wheel_button_t wheel[2] = {
     {BTN_WHEEL_LEFT, -1, false, 0},
 };
 
+/* blink phase: free running from power-up like the original PIC panel
+   (TMR0 ISR toggles a flag every second), starting in the off phase */
+static bool blink_started;
+static bool blink_on_phase;
+static uint16_t blink_phase_start;
+
 void panel_io_init(void) {
     for (uint8_t i = 0; i < 2; i++) wheel[i].down = false;
+    blink_started = false;
 }
 
 void panel_io_buttons(uint8_t raw, uint16_t now) {
@@ -42,11 +49,23 @@ void panel_io_buttons(uint8_t raw, uint16_t now) {
 }
 
 uint8_t panel_io_leds(uint16_t now) {
+    if (!blink_started) {
+        blink_started = true;
+        blink_on_phase = false;
+        blink_phase_start = now;
+    }
+    /* step by whole half periods: no drift and no glitch when the 16-bit
+       millisecond counter wraps */
+    while ((uint16_t)(now - blink_phase_start) >= BLINK_HALF_PERIOD_MS) {
+        blink_phase_start = (uint16_t)(blink_phase_start + BLINK_HALF_PERIOD_MS);
+        blink_on_phase = !blink_on_phase;
+    }
+
     /* before the first write from the master: just the backlight */
     if (!proto_got_data) return LED_BACKLIGHT;
 
+    /* same as the PIC: steady = byte4 & ~byte5, blinking = byte4 & byte5 & phase */
     const uint8_t on = proto_byte4 & LED_OUTPUT_MASK;
-    const bool blink_off_phase = ((now / BLINK_HALF_PERIOD_MS) & 1) != 0;
-    const uint8_t blink = blink_off_phase ? (proto_byte5 & LED_OUTPUT_MASK) : 0;
+    const uint8_t blink = blink_on_phase ? 0 : (proto_byte5 & LED_OUTPUT_MASK);
     return (uint8_t)(on & ~blink);
 }

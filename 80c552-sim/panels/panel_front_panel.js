@@ -35,9 +35,11 @@ function init_front_panel(container_id) {
     appendBr(container);
     appendButton(container, "Rotate Left").onclick = front_panel_wheel_left;
     appendButton(container, "Rotate Right").onclick = front_panel_wheel_right;
+    appendBr(container);
 	appendCheckBoxWithLabel(container, {label:"active", state:true}, (val) => {
 		window.app.sim.frontPanel.displayActive = val;
 	});
+    appendBr(container);
 	appendCheckBoxWithLabel(container, {label:"hold SCL on read", tooltip:"the panel ACKs a read, then holds SCL low (clock stretching) until unchecked", state:false}, (val) => {
 		window.app.sim.frontPanel.holdSCL = val;
 	});
@@ -63,6 +65,11 @@ function init_and_attach_front_panel_to_i2c_bus() {
 		}
 		return true;
 	  },      // ACK/NACK
+	  // both panels on the bus (simulated + real through the I2C bridge):
+	  // their button bits are ORed, like two sets of buttons on one panel
+	  mergeExternalRead(extByte, localByte) {
+		return (extByte | (localByte ?? 0)) & 0xFF;
+	  },
 	  holdSCL(type) { // clock stretching: true = the byte is not finished yet (only on reads, like the real PIC)
 		return type === "rx" && window.app.sim.frontPanel.holdSCL === true;
 	  },
@@ -165,13 +172,17 @@ const BYTE4_BITS = {
     lcd_char_table_alt: 0x80,
 }
 
+// The panel PIC (display fw v0.50) blinks bits 0..6 alike: it shifts out
+// (byte4 & ~byte5) | (byte4 & byte5 & phase) to the LED shift register, with
+// a free-running phase from its TMR0 ISR: 1 s on, 1 s off (4 MHz crystal).
+// So every LED and the backlight can blink; bit 7 (charset) is not an output.
 const BYTE5_BITS = {
-    led_blink_pump:         0x02, // dont know if this works, need to be verified by sending data to a real front panel
-    led_blink_power:        0x04, // this can blink
-    led_blink_warmwater:    0x08, // this can blink
-    led_blink_alarm:        0x10, // this can blink
-    led_blink_addheat:      0x20, // dont know if this works, need to be verified by sending data to a real front panel   
-    lcd_blink_backlight:    0x40, // dont know if this works, need to be verified by sending data to a real front panel
+    led_blink_pump:         0x02,
+    led_blink_power:        0x04,
+    led_blink_warmwater:    0x08,
+    led_blink_alarm:        0x10,
+    led_blink_addheat:      0x20,
+    lcd_blink_backlight:    0x40,
 }
 
 function updateLeds() {
