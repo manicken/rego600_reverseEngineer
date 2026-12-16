@@ -82,8 +82,8 @@ Notes on the pins:
 5. **Initial state:**
    - Byte A = 0.
    - Byte B = the buttons held at power-up.
-   - **byte4 = 0: all LEDs *and the backlight* stay off** until the
-     master writes.
+   - **byte4 = 0: all LEDs stay off and the backlight is on** until the
+     master writes (bit 0x40 = backlight off, see the LED table).
 6. **CGRAM:** the normal set is loaded.
 7. **Interrupts on:** TMR0, INT (wheel), SSP (via PEIE), GIE.
 
@@ -156,7 +156,7 @@ should end up like this. **Check this on the PCB.**
 
 | 4094 output | Bit | Function |
 |---|---|---|
-| Q1 | 6 (0x40) | backlight |
+| Q1 | 6 (0x40) | backlight **off** (inverted on the PCB, see below) |
 | Q2 | 5 (0x20) | add heat |
 | Q3 | 4 (0x10) | alarm |
 | Q4 | 3 (0x08) | warm water |
@@ -164,6 +164,12 @@ should end up like this. **Check this on the PCB.**
 | Q6 | 1 (0x02) | pump |
 | Q7 | 0 (0x01) | unknown / not used |
 | Q8 | – | bit 0 of the previous update (stale) |
+
+**Backlight polarity:** the PIC shifts bit 0x40 out unchanged, and the REGO
+sets it to turn the backlight *off* (30 min after the last button or wheel
+activity: timer XRAM 0x1B58, flag 0x0A1C, byte4 built at 0x7E81). So the
+driver after Q1 must invert, most likely a PNP transistor or P-MOSFET on the
+high side. **Check on the PCB.**
 
 **Every output, the backlight included, can blink.** The blink phase is
 free running from TMR0:
@@ -316,7 +322,7 @@ per read, which is 6 per second.
 | Wheel | up to 3 steps per read, counted in B bits 0–1, beyond that dropped | one step per read (sim: one event; AVR: queue of up to 8) |
 | Wheel bits in B after a read | cleared (B &= 0x7C) | sim: B = 0 if `B & 0x83`; AVR: rebuilt every read |
 | ATTN line (RC7) | high on a new event, low when read | not modelled (the REGO firmware does not use it) |
-| Power-up | backlight and LEDs off, "CONLEGO / CL83-0035" | AVR: backlight on, own splash, cleared at the first write |
+| Power-up | backlight on, LEDs off, "CONLEGO / CL83-0035" | AVR: backlight on, own splash, cleared at the first write |
 | CGRAM normal chars 6/7 | keep the previous contents (bars) | AVR: fall back to the character ROM; sim: blank |
 | Blink | 1 s / 1 s, free running, starts off | now the same (sim CSS 2 s period, AVR phase from power-up) |
 | Debounce / sampling | 20 ms, about every 25 ms | AVR: TP223 needs none, sampled every 5 ms |

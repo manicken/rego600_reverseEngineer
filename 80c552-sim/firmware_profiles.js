@@ -59,7 +59,7 @@ let code_map_3060 = [
     {start:0x47BB, type:MAP_TYPE.FUNC, label:"decide_P1_P2_P3_states", comment:"takes 168 cycles aprox"},
     {start:0x4A3D, type:MAP_TYPE.FUNC, label:"decide_COMPRESSOR_state", comment:"takes 397-442 cycles aprox"},
     {start:0x4EBF, type:MAP_TYPE.FUNC, label:"decide_VXV_state", comment:"takes 266-332 cycles aprox"},
-    {start:0x50B1, type:MAP_TYPE.FUNC, label:"called_from_main_unknown_A", comment:"takes 71000 cycles aprox"},
+    {start:0x50B1, type:MAP_TYPE.FUNC, label:"calc_heat_curves", comment:"takes 71000 cycles aprox. Target temps from the heat curves and GT2 (XRAM 0x1700 = sysreg 0x020A): heat_curve_interpolate(GT2, curve 0) -> XRAM 0x13C8 (sysreg 0x006E, GT1 target?), (GT2, curve 1) -> XRAM 0x13C6 (sysreg 0x006D, GT4 target?). The two interpolations are ~50000 of the cycles"},
     {start:0x56B3, type:MAP_TYPE.FUNC, label:"called_from_main_unknown_B", comment:"takes 870-931 cycles aprox"},
     {start:0x6096, type:MAP_TYPE.FUNC, label:"handle_mode_maybe", comment:"takes 243-288 cycles aprox"},
     {start:0x63E0, type:MAP_TYPE.FUNC, label:"decide_front_panel_led_states", comment:"takes 101-146 cycles aprox"},
@@ -299,6 +299,8 @@ let code_map_3060 = [
     
     {start:0xE221, type:MAP_TYPE.FUNC, label:"some_lookup_table_default_and_index_5"},
     {start:0xE230, type:MAP_TYPE.FUNC, label:"some_lookup_table_END"},
+    {start:0xEBE7, type:MAP_TYPE.FUNC, label:"heat_curve_point", parameters:{'R4':'curve (0: sysreg 0x0000/0x0001, 1: sysreg 0x0003/0x0004)', 'R7:R6':'breakpoint index 0..11 (-35..+20 C)'}, comment:"value of the heat curve at one breakpoint, from the curve setting and fine adjustment; 32-bit software mul/div, ~2000 cycles. Returns R5:R4"},
+    {start:0xF01E, type:MAP_TYPE.FUNC, label:"heat_curve_interpolate", parameters:{'R7:R6':'outdoor temp (0.1 C, signed)', 'R4':'curve 0/1'}, comment:"piecewise linear over breakpoints every 5 C from -35 to +20 C; unrolled linear search from -35 C that calls heat_curve_point once per segment (2 + segment calls, max 12): the warmer it is outside, the slower (~26000 cycles at +10 C). Returns R5:R4"},
 
     {start:0xF7C6, end:0xFFC5, type:MAP_TYPE.DATA, label:"ADC_temp_lookup_table", comment:"16bit entries"},
     {start:0xFFC6, end:0xFFCB, type:MAP_TYPE.DATA, label:"lcd_char_lookup_table_maybe1"},
@@ -310,7 +312,7 @@ let profiling_306 = [
     {enabled:false, startAddr:0x50b1, endAddr:0x56b2}, // aprox 68000 cycles
     {enabled:false, startAddr:0x4a3d, endAddr:0x4ebe},
     {enabled:false, startAddr:0x677A, endAddr:0x6798, label:'all down'}, // 73000 cycles, 
-    {enabled:false, startAddr:0x677A, endAddr:0x677D, label:'FUN_CODE_50b1_called_from_main_loop callsite'}, // 68000 cycles, 
+    {enabled:false, startAddr:0x677A, endAddr:0x677D, label:'calc_heat_curves callsite'}, // 68000 cycles, 
     {enabled:false, startAddr:0x677D, endAddr:0x6780, label:'FUN_CODE_56b3_called_from_main_loop callsite'}, // 870 cycles, 
     {enabled:false, startAddr:0x6780, endAddr:0x6783, label:'FUN_CODE_390b_called_from_main_loop callsite'}, // 77 cycles, 
     {enabled:false, startAddr:0x6783, endAddr:0x6786, label:'decide_COMPRESSOR_state callsite'}, // 397 cycles, 
@@ -322,8 +324,8 @@ let profiling_306 = [
     {enabled:false, startAddr:0x6795, endAddr:0x6798, label:'FUN_CODE_63e0_called_from_main_loop callsite'}, // 101 cycles, 
 
     {enabled:false, startAddr:0x50b1, endAddr:0x51dd},
-    {enabled:false, startAddr:0x51dd, endAddr:0x51e0}, // 26320 cycles
-    {enabled:false, startAddr:0xebe7, endAddr:0xefaf}, // 2000 cycles
+    {enabled:false, startAddr:0x51dd, endAddr:0x51e0, label:'heat_curve_interpolate curve 0 callsite'}, // 26320 cycles
+    {enabled:false, startAddr:0xebe7, endAddr:0xefaf, label:'heat_curve_point'}, // 2000 cycles
 
     {enabled:false, startAddr:0x665F, endAddr:0x6774}, // 237800/159000 cycles aprox 
     {enabled:false, startAddr:0x671d, endAddr:0x6774},

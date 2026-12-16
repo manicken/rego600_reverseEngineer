@@ -185,7 +185,7 @@ class AssemblyEditor extends AceEditor {
 
     createNewFile() {
         let fileName = `new${ this.tm.getNextId()}`;
-        inputModal({title:"New Asm File",message:"Enter filename:", value:fileName, 
+        InputDialog.Show({title:"New Asm File",message:"Enter filename:", value:fileName, 
             onValidate: (name) => {
                 if (name.endsWith('.asm') == false) { name += '.asm'; }
                 if (AppStorageFileSystem.exists(name)) {

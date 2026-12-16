@@ -161,19 +161,21 @@ int main(void) {
     check("wheel right held: 1 + 4 repeat steps, B=01", steps == 5);
 
     /* -------- LEDs -------- */
-    i2c_write5(1, 1, 'R', 0x40 | 0x04 | 0x10, 0x10); /* backlight, power, alarm blinking */
+    i2c_write5(1, 1, 'R', 0x40 | 0x04 | 0x10, 0x10); /* backlight OFF (active low), power, alarm blinking */
     panel_io_init(); /* restart the blink phase */
-    check("leds start in off-phase", panel_io_leds(100) == (0x40 | 0x04));
-    check("leds on-phase", panel_io_leds(BLINK_HALF_PERIOD_MS + 100) == (0x40 | 0x04 | 0x10));
-    check("leds off-phase again", panel_io_leds(2 * BLINK_HALF_PERIOD_MS + 100) == (0x40 | 0x04));
+    check("leds start in off-phase", panel_io_leds(100) == 0x04);
+    check("leds on-phase", panel_io_leds(BLINK_HALF_PERIOD_MS + 100) == (0x04 | 0x10));
+    check("leds off-phase again", panel_io_leds(2 * BLINK_HALF_PERIOD_MS + 100) == 0x04);
     /* across the 16-bit millisecond wrap: phases stay whole */
     panel_io_init();
     {
         const uint16_t t0 = (uint16_t)(65536UL - BLINK_HALF_PERIOD_MS / 2);
-        check("wrap: off", panel_io_leds(t0) == (0x40 | 0x04));
-        check("wrap: still off after wrap", panel_io_leds((uint16_t)(t0 + BLINK_HALF_PERIOD_MS - 1)) == (0x40 | 0x04));
-        check("wrap: on", panel_io_leds((uint16_t)(t0 + BLINK_HALF_PERIOD_MS)) == (0x40 | 0x04 | 0x10));
+        check("wrap: off", panel_io_leds(t0) == 0x04);
+        check("wrap: still off after wrap", panel_io_leds((uint16_t)(t0 + BLINK_HALF_PERIOD_MS - 1)) == 0x04);
+        check("wrap: on", panel_io_leds((uint16_t)(t0 + BLINK_HALF_PERIOD_MS)) == (0x04 | 0x10));
     }
+    i2c_write5(1, 1, 'R', 0x04, 0x00); /* backlight bit clear = backlight on */
+    check("backlight bit clear -> Q6 high", panel_io_leds(0) == (0x40 | 0x04));
     check("charset bit not on the latch", (panel_io_leds(0) & 0x80) == 0);
 
     printf("\nKS0108 writes in total: %d\n%s\n", lcd_writes, fails ? "FAILED" : "all passed");

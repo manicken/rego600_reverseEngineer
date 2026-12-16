@@ -57,7 +57,10 @@ function init_and_attach_front_panel_to_i2c_bus() {
 	    if (isRead) {
 		    /*console.log("i2c start read");*/
 			currentReadIndex=0;
-      
+			// forget the last write, otherwise stop() after this read (the
+			// button poll) logs the previous write packet again
+			currentWriteIndex = 0;
+
 		} 
 		else {
 			currentWriteIndex = 0;

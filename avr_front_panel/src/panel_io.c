@@ -67,5 +67,10 @@ uint8_t panel_io_leds(uint16_t now) {
     /* same as the PIC: steady = byte4 & ~byte5, blinking = byte4 & byte5 & phase */
     const uint8_t on = proto_byte4 & LED_OUTPUT_MASK;
     const uint8_t blink = blink_on_phase ? 0 : (proto_byte5 & LED_OUTPUT_MASK);
-    return (uint8_t)(on & ~blink);
+    uint8_t out = (uint8_t)(on & ~blink);
+    /* REGO: byte4 bit 0x40 = backlight OFF. It is set 30 min after the last
+       button/wheel activity (timer 0x1B58, flag 0x0A1C, built at 0x7E81).
+       Q6 drives the MOSFET, high = light on, so invert it. */
+    out ^= LED_BACKLIGHT;
+    return out;
 }
