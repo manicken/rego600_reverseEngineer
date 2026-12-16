@@ -50,6 +50,10 @@ window.app.main_menu = [
                 action: () => { XRAM_View.CreateNew_AndOpen(); }
             },
             {
+                label: "XRAM Write",
+                action: () => { XramWriteForm.OpenSingleton(); }
+            },
+            {
                 label: "New AM29F040_FLASH View",
                 action: () => { AM29F040_FLASH_View.CreateNew_AndOpen(); }
             },

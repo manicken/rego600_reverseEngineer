@@ -151,18 +151,20 @@ more.
 
 ## 5. Backlight driver
 
-The backlight draws far more than a '573 output can give, so Q6 switches
-it through a logic-level N-MOSFET on the low side:
+The backlight draws about 100 mA, far more than a '573 output can give, so
+Q6 switches it through a logic-level N-MOSFET on the low side. Q6 high =
+backlight on (the firmware inverts the REGO's "backlight off" bit).
 
 | From | To |
 |---|---|
-| LED '573 Q6 (13) | 100 Ω → MOSFET gate |
-| MOSFET gate | 100 k to GND (keeps it off during reset) |
+| 5 V | 10 Ω → KS0108 LED+ (19), current limit (leave out if the module has its own resistor) |
+| LED '573 Q6 (13) | 1 k → MOSFET gate |
+| MOSFET gate | 8k2 to GND (keeps it off during reset; gate ≈ 4.5 V when on) |
 | MOSFET source | GND |
 | MOSFET drain | KS0108 LED− (20) |
 
-Any logic-level N-MOSFET for a few hundred mA works, e.g. 2N7000, BS170
-or AO3400.
+Any logic-level N-MOSFET rated well above 100 mA works. A BC547 is at its
+100 mA limit; use a BC337 (470 Ω base resistor) if it has to be a BJT.
 
 ## 6. TP223 touch buttons (×6)
 

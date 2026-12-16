@@ -117,6 +117,9 @@ class AppWindows {
             onGotoAddress: gotoDisasmAddress
         }).setStates(states);
     }
+    static #Create_XramWriteForm(states) {
+        return new XramWriteForm().setStates(states);
+    }
     static #Create_HexEditor(states) {
         return new HexEditor().setStates(states);
     }
@@ -129,6 +132,7 @@ class AppWindows {
         [AssemblyEditor.TYPE]: AppWindows.#Create_AssemblyEditor,
         [Profiler.TYPE]: AppWindows.#Create_Profiler,
         [HexEditor.TYPE]: AppWindows.#Create_HexEditor,
+        [XramWriteForm.TYPE]: AppWindows.#Create_XramWriteForm,
         [XRAM_View.TYPE]: AppWindows.#Create_XRAM_View,
         [IRAM_View.TYPE]: AppWindows.#Create_IRAM_View,
         [AM29F040_FLASH_View.TYPE]: AppWindows.#Create_AM29F040_FLASH_View,
@@ -175,6 +179,7 @@ class AppWindows {
         {type:AssemblyViewer.TYPE,      width:420, height:768},
         {type:Profiler.TYPE,            width:800, height:768},
         {type:HexEditor.TYPE,           width:700, height:768},
+        {type:XramWriteForm.TYPE,       width:380, height:260},
     ];
     static PersistentStorage = undefined;
 
