@@ -1,6 +1,7 @@
 /**
  * text_display.h - draws the 20x4 shadow buffer (panel_proto) on the
- * KS0108 with the font generated from the simulator.
+ * display: a KS0108 with the font generated from the simulator, or an
+ * HD44780 (DISPLAY_HD44780) with its own font and the CGRAM tables.
  */
 #pragma once
 

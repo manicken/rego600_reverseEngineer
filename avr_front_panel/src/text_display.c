@@ -1,9 +1,29 @@
 #include "text_display.h"
 
 #include "config.h"
+#include "panel_proto.h"
+
+static uint8_t drawn_charset;
+static uint8_t next_row, next_col; /* round-robin scan position */
+
+#if DISPLAY_HD44780
+/* ---------------- HD44780: the controller has the font ---------------- */
+#include "hd44780.h"
+
+void text_display_draw_cell(uint8_t row, uint8_t col, uint8_t ch, uint8_t charset) {
+    (void)charset; /* chars 1..8 follow whatever set is in CGRAM */
+    hd44780_put(row, col, ch);
+}
+
+static void display_init(void) { hd44780_init(); }
+
+/* new CGRAM contents change every char 1..8 on screen, no redraw needed */
+static void charset_changed(uint8_t charset) { hd44780_load_cgram(charset); }
+
+#else
+/* ---------------- KS0108: draw the glyphs ourselves ---------------- */
 #include "font.h"
 #include "ks0108.h"
-#include "panel_proto.h"
 #include "port.h"
 
 #define CELL_W 6 /* 5 px glyph + 1 px gap */
@@ -15,9 +35,6 @@
 #define PAGES_PER_ROW 1
 #define ROW_PAGE(r) ((uint8_t)((r) * 2 + 1))
 #endif
-
-static uint8_t drawn_charset;
-static uint8_t next_row, next_col; /* round-robin scan position */
 
 #if TEXT_DOUBLE_HEIGHT
 /* 4 bits -> 8 bits, every bit doubled (abcd -> aabbccdd) */
@@ -56,21 +73,29 @@ void text_display_draw_cell(uint8_t row, uint8_t col, uint8_t ch, uint8_t charse
     }
 }
 
+static void display_init(void) { ks0108_init(); }
+
+/* switching the charset changes every char 1..8 already on screen,
+   like a real HD44780 when its CGRAM is rewritten */
+static void charset_changed(uint8_t charset) {
+    (void)charset;
+    for (uint8_t r = 0; r < TEXT_ROWS; r++)
+        for (uint8_t c = 0; c < TEXT_COLS; c++)
+            if (proto_chars[r][c] <= 8) proto_dirty[r][c] = 1;
+}
+#endif
+
 void text_display_init(void) {
-    ks0108_init();
+    display_init();
     drawn_charset = 0;
     next_row = next_col = 0;
 }
 
 void text_display_task(void) {
-    /* switching the charset changes every char 1..8 already on screen,
-       like a real HD44780 when its CGRAM is rewritten */
     const uint8_t charset = (proto_byte4 & 0x80) ? 1 : 0;
     if (charset != drawn_charset) {
         drawn_charset = charset;
-        for (uint8_t r = 0; r < TEXT_ROWS; r++)
-            for (uint8_t c = 0; c < TEXT_COLS; c++)
-                if (proto_chars[r][c] <= 8) proto_dirty[r][c] = 1;
+        charset_changed(charset);
     }
 
     uint8_t drawn = 0;

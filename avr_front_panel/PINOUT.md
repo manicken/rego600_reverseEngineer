@@ -93,6 +93,29 @@ especially pins 1–3 and 15–18: check the datasheet of yours.
 If CS is active low on your module, or the halves come out swapped, set
 `KS0108_CS_ACTIVE_LOW` or `KS0108_CS_SWAP` in `src/config.h`.
 
+## 2b. HD44780 20x4 text LCD (instead of the KS0108)
+
+Build with `-DDISPLAY_HD44780=1` (`platformio.ini`). Same bus and control
+pins as the KS0108, 8-bit mode; CS1/CS2 (PB4/PB5) are not used. Standard
+16-pin pinout; check your module, some 20x4 boards put pins 15/16 elsewhere.
+
+| Pin | Name | Connects to |
+|---|---|---|
+| 1 | VSS | GND |
+| 2 | VDD | 5 V |
+| 3 | V0 | contrast pot wiper (10 k pot between 5 V and GND) |
+| 4 | RS | PD2 |
+| 5 | R/W | **GND** (write only) |
+| 6 | E | PD3 (10 k pull-down recommended) |
+| 7–14 | DB0–DB7 | bus DB0–DB7 |
+| 15 | A (LED+) | 5 V, through a series resistor if the module has none |
+| 16 | K (LED−) | drain of the backlight MOSFET (see section 5) |
+
+The REGO sends HD44780 character codes for ROM code **A00** (Japanese):
+0xDF degree sign, 0xE1 ä, 0xEF ö, 0x7E/0x7F arrows. A module with ROM A02
+shows other characters there. The 8 CGRAM characters are loaded from the
+simulator's tables (normal and bars set, switched by byte 4 bit 7).
+
 ## 3. Button latch: 74HC573 #1 (inputs → bus)
 
 LE tied high makes the latch transparent, so it works as a tri-state

@@ -13,7 +13,9 @@ the tables below are the same on the Pro Mini.
 The panel is an I2C slave at address `0x08` and speaks the same protocol
 as the original PIC panel:
 
-- 20x4 text on a 128x64 KS0108 graphic display
+- 20x4 text on a 128x64 KS0108 graphic display, or on a real HD44780
+  20x4 text LCD (`DISPLAY_HD44780=1` in `platformio.ini`, same bus and
+  pins; the LCD needs ROM code A00, see PINOUT.md)
 - five LEDs and the backlight
 - six TP223 touch buttons: Power, Left, Middle and Right, plus Wheel
   left and Wheel right, which replace the rotary wheel
@@ -213,7 +215,7 @@ node tools/gen_font.js            # reads ../80c552-sim
 | `panel_proto.c` | protocol: 5-byte writes into a 20x4 shadow buffer, 2-byte reads with the simulator's clearing rules, wheel step queue |
 | `text_display.c` | draws changed cells, 1x2 scaled (`TEXT_DOUBLE_HEIGHT`); a charset switch redraws chars 1..8 |
 | `panel_io.c` | button scan (TP223, no debouncing), wheel auto-repeat, LED blinking |
-| `ks0108.c`, `hal_avr.c` | display and bus access |
+| `ks0108.c`, `hd44780.c`, `hal_avr.c` | display and bus access |
 | `bridge_link.c`, `uart.c`, `slip.c` | direct link: bridge protocol v2 over serial, virtual bus with the panel at 0x08 |
 
 The I2C ISR only touches RAM. The data bus is used only by the main
@@ -233,4 +235,7 @@ gcc -std=c11 -Wall -I../src host_test.c ../src/panel_proto.c ../src/panel_io.c \
 
 gcc -std=c11 -Wall -I../src link_test.c ../src/bridge_link.c ../src/slip.c \
     ../src/panel_proto.c ../src/panel_io.c -o link_test && ./link_test
+
+gcc -std=c11 -Wall -DDISPLAY_HD44780=1 -I../src hd44780_test.c ../src/panel_proto.c \
+    ../src/panel_io.c ../src/text_display.c ../src/hd44780.c -o hd44780_test && ./hd44780_test
 ```

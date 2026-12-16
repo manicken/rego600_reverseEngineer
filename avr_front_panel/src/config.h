@@ -40,6 +40,18 @@
 #define DIRECT_LINK_BAUD 115200UL
 #endif
 
+/* ---- display: 0 = KS0108 128x64 graphic, 1 = HD44780 20x4 text ----
+   Both sit on the shared bus with R/W to GND: KS0108 D/I or HD44780 RS
+   on PD2, E on PD3. CS1/CS2 (PB4/PB5) are only used by the KS0108.
+   Select with -DDISPLAY_HD44780=1 (see platformio.ini). */
+#ifndef DISPLAY_HD44780
+#define DISPLAY_HD44780 0
+#endif
+/* HD44780: time after each write (37 us typ., no busy flag) */
+#ifndef HD44780_WRITE_DELAY_US
+#define HD44780_WRITE_DELAY_US 50
+#endif
+
 /* ---- KS0108 ---- */
 /* Modules differ: CS active high or low, and sometimes the halves swapped. */
 #ifndef KS0108_CS_ACTIVE_LOW

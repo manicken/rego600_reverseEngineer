@@ -66,6 +66,9 @@ static inline uint8_t bus_get(void) {
 
 /* select one KS0108 half (or none with chip = 0xFF) */
 static inline void lcd_select(uint8_t chip) {
+#if DISPLAY_HD44780
+    (void)chip; /* CS1/CS2 unused, stay low */
+#else
 #if KS0108_CS_SWAP
     if (chip < 2) chip ^= 1;
 #endif
@@ -76,6 +79,7 @@ static inline void lcd_select(uint8_t chip) {
 #endif
     if (cs1) PORTB |= _BV(LCD_CS1_BIT); else PORTB &= (uint8_t)~_BV(LCD_CS1_BIT);
     if (cs2) PORTB |= _BV(LCD_CS2_BIT); else PORTB &= (uint8_t)~_BV(LCD_CS2_BIT);
+#endif
 }
 
 void hal_init(void) {
@@ -113,7 +117,15 @@ void hal_lcd_write(uint8_t chip, uint8_t di, uint8_t value) {
     PORTD |= _BV(LCD_E_BIT);
     _delay_us(0.6);                 /* E high tWH >= 450 ns */
     PORTD &= (uint8_t)~_BV(LCD_E_BIT); /* data latched on the falling edge */
+#if DISPLAY_HD44780
+    _delay_us(HD44780_WRITE_DELAY_US); /* no busy flag: R/W is tied low */
+#else
     _delay_us(KS0108_WRITE_DELAY_US); /* no busy flag: R/W is tied low */
+#endif
+}
+
+void hal_delay_ms(uint16_t ms) {
+    while (ms--) _delay_ms(1);
 }
 
 uint8_t hal_buttons_read(void) {

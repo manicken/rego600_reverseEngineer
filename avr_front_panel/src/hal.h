@@ -9,8 +9,12 @@
 
 void hal_init(void);
 
-/** one write to a KS0108 half: chip 0 = left (x 0..63), 1 = right; di 0 = command, 1 = data */
+/** one write to the display. KS0108: chip 0 = left (x 0..63), 1 = right.
+    HD44780: chip is ignored. di (D/I, RS) 0 = command, 1 = data */
 void hal_lcd_write(uint8_t chip, uint8_t di, uint8_t value);
+
+/** busy wait (display init only) */
+void hal_delay_ms(uint16_t ms);
 
 /** read the button latch (raw levels of its 8 inputs) */
 uint8_t hal_buttons_read(void);
